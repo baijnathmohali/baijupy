@@ -60,6 +60,13 @@ class InvestigationOutput(BaseModel):
     requires_human_review: bool = False
 
 
+class ReviewDecision(BaseModel):
+    approved: bool
+    reviewer_id: str = "mo_user"
+    reviewer_notes: str = ""
+    reviewed_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+
+
 class InvestigationCase(BaseModel):
     case_id: str = Field(default_factory=lambda: f"CASE-{uuid.uuid4().hex[:8].upper()}")
     source: str  # "email" or "chat"
@@ -69,5 +76,6 @@ class InvestigationCase(BaseModel):
     entities: Optional[TradeEntity] = None
     evidence: list[Evidence] = Field(default_factory=list)
     conclusion: Optional[InvestigationOutput] = None
+    review: Optional[ReviewDecision] = None
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
