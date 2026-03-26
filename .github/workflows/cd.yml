@@ -1,0 +1,195 @@
+name: CD — Build, Push & Deploy to GKE
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*.*.*"
+
+env:
+  # ── GCP / GKE config — set these in GitHub repo secrets / variables ────────
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_REGION: ${{ vars.GCP_REGION || 'australia-southeast1' }}
+  GKE_CLUSTER: ${{ vars.GKE_CLUSTER || 'trade-investigation-cluster' }}
+  GKE_ZONE: ${{ vars.GKE_ZONE || 'australia-southeast1-a' }}
+
+  # ── Artifact Registry ────────────────────────────────────────────────────────
+  AR_REPO: ${{ vars.AR_REPO || 'trade-investigation' }}
+  IMAGE_API: trade-investigation-api
+  IMAGE_UI: trade-investigation-ui
+
+  # ── Helm ─────────────────────────────────────────────────────────────────────
+  HELM_RELEASE: trade-investigation
+  HELM_NAMESPACE: trade-investigation
+  HELM_CHART: helm/trade-investigation
+
+jobs:
+  # ── Build & push Docker images ───────────────────────────────────────────────
+  build-push:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # for Workload Identity Federation
+
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+      api_image: ${{ steps.meta.outputs.api_image }}
+      ui_image: ${{ steps.meta.outputs.ui_image }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Derive image tag from git ref
+      - name: Image metadata
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="sha-${GITHUB_SHA::8}"
+          fi
+          REGISTRY="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}"
+          echo "version=${TAG}" >> $GITHUB_OUTPUT
+          echo "api_image=${REGISTRY}/${IMAGE_API}:${TAG}" >> $GITHUB_OUTPUT
+          echo "ui_image=${REGISTRY}/${IMAGE_UI}:${TAG}" >> $GITHUB_OUTPUT
+          echo "registry=${REGISTRY}" >> $GITHUB_OUTPUT
+
+      # Authenticate to Google Cloud via Workload Identity
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Build & push API image
+      - name: Build & push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          target: api
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.api_image }}
+            ${{ steps.meta.outputs.registry }}/${{ env.IMAGE_API }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Build & push UI image
+      - name: Build & push UI image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          target: ui
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.ui_image }}
+            ${{ steps.meta.outputs.registry }}/${{ env.IMAGE_UI }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Deploy to GKE via Helm ───────────────────────────────────────────────────
+  deploy:
+    name: Deploy to GKE
+    runs-on: ubuntu-latest
+    needs: build-push
+    permissions:
+      contents: read
+      id-token: write
+
+    environment:
+      name: production
+      url: https://trade-investigation.yourdomain.com
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          location: ${{ env.GKE_ZONE }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.0
+
+      - name: Resolve image registry
+        id: registry
+        run: |
+          echo "path=${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}" >> $GITHUB_OUTPUT
+
+      # Helm upgrade — creates namespace, deploys/upgrades all resources
+      - name: Helm upgrade / install
+        run: |
+          helm upgrade --install ${{ env.HELM_RELEASE }} ${{ env.HELM_CHART }} \
+            --namespace ${{ env.HELM_NAMESPACE }} \
+            --create-namespace \
+            --values ${{ env.HELM_CHART }}/values.yaml \
+            --values ${{ env.HELM_CHART }}/values-prod.yaml \
+            --set global.imageRegistry=${{ steps.registry.outputs.path }} \
+            --set api.image.tag=${{ needs.build-push.outputs.image_tag }} \
+            --set ui.image.tag=${{ needs.build-push.outputs.image_tag }} \
+            --set secrets.googleApiKey="${{ secrets.GOOGLE_API_KEY }}" \
+            --set api.image.pullPolicy=Always \
+            --set ui.image.pullPolicy=Always \
+            --wait \
+            --timeout 5m \
+            --atomic
+
+      - name: Verify rollout
+        run: |
+          kubectl rollout status deployment/${{ env.HELM_RELEASE }}-api \
+            -n ${{ env.HELM_NAMESPACE }} --timeout=3m
+          kubectl rollout status deployment/${{ env.HELM_RELEASE }}-ui \
+            -n ${{ env.HELM_NAMESPACE }} --timeout=3m
+
+      - name: Show deployed pods
+        run: kubectl get pods -n ${{ env.HELM_NAMESPACE }}
+
+  # ── Notify on failure ────────────────────────────────────────────────────────
+  notify-failure:
+    name: Notify on Failure
+    runs-on: ubuntu-latest
+    needs: [build-push, deploy]
+    if: failure()
+    steps:
+      - name: Create failure issue comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const msg = `## ❌ CD Pipeline Failed
+
+            **Commit:** \`${{ github.sha }}\`
+            **Branch:** \`${{ github.ref_name }}\`
+            **Run:** [View logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+            Please investigate and fix before the next deployment.`;
+            console.log(msg);

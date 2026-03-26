@@ -1,0 +1,155 @@
+# Default values — override per environment with values-prod.yaml
+
+global:
+  imageRegistry: ""   # e.g. australia-southeast1-docker.pkg.dev/my-project/trade-investigation
+  imagePullSecrets: []
+
+# ── API (FastAPI) ─────────────────────────────────────────────────────────────
+api:
+  enabled: true
+  name: api
+  image:
+    repository: trade-investigation-api
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  replicaCount: 2
+
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+  livenessProbe:
+    httpGet:
+      path: /api/v1/health
+      port: 8000
+    initialDelaySeconds: 20
+    periodSeconds: 15
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /api/v1/health
+      port: 8000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    failureThreshold: 3
+
+  env:
+    PYTHONUNBUFFERED: "1"
+
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ── UI (Streamlit) ────────────────────────────────────────────────────────────
+ui:
+  enabled: true
+  name: ui
+  image:
+    repository: trade-investigation-ui
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8501
+
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 400m
+      memory: 512Mi
+
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 70
+
+  livenessProbe:
+    httpGet:
+      path: /_stcore/health
+      port: 8501
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /_stcore/health
+      port: 8501
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    failureThreshold: 3
+
+  env:
+    PYTHONUNBUFFERED: "1"
+
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ── Ingress ───────────────────────────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+  hosts:
+    - host: trade-investigation.example.com
+      paths:
+        - path: /api
+          pathType: Prefix
+          backend: api
+        - path: /
+          pathType: Prefix
+          backend: ui
+  tls:
+    - secretName: trade-investigation-tls
+      hosts:
+        - trade-investigation.example.com
+
+# ── Secrets ───────────────────────────────────────────────────────────────────
+secrets:
+  # Set via --set secrets.googleApiKey=xxx or via CI/CD
+  googleApiKey: ""
+
+# ── Namespace ─────────────────────────────────────────────────────────────────
+namespace:
+  create: true
+  name: trade-investigation
+
+# ── Service Account ───────────────────────────────────────────────────────────
+serviceAccount:
+  create: true
+  name: trade-investigation-sa
+  annotations: {}
+  # For Workload Identity on GKE:
+  # annotations:
+  #   iam.gke.io/gcp-service-account: trade-investigation@PROJECT.iam.gserviceaccount.com

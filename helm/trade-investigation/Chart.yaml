@@ -1,0 +1,15 @@
+apiVersion: v2
+name: trade-investigation
+description: AI-powered trade investigation system using Google ADK, FastAPI, and Streamlit
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - trade
+  - investigation
+  - fintech
+  - google-adk
+  - fastapi
+maintainers:
+  - name: baijnathmohali
+    url: https://github.com/baijnathmohali

@@ -1,0 +1,41 @@
+# Production overrides — used by CD pipeline
+# helm upgrade ... -f values.yaml -f values-prod.yaml
+
+global:
+  imageRegistry: "australia-southeast1-docker.pkg.dev/YOUR_PROJECT_ID/trade-investigation"
+
+api:
+  replicaCount: 3
+  image:
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 10
+
+ui:
+  replicaCount: 2
+  image:
+    pullPolicy: Always
+
+ingress:
+  hosts:
+    - host: trade-investigation.yourdomain.com
+      paths:
+        - path: /api
+          pathType: Prefix
+          backend: api
+        - path: /
+          pathType: Prefix
+          backend: ui
+  tls:
+    - secretName: trade-investigation-tls
+      hosts:
+        - trade-investigation.yourdomain.com
