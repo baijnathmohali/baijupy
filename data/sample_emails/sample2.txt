@@ -1,0 +1,28 @@
+From: sarah.jones@jpmorgan.com
+To: middle-office@deutschebank.com
+Subject: Price Discrepancy - Bond Trade - ISIN: DE0001102580
+Date: 2026-03-26 10:30:00
+
+Dear Trade Operations,
+
+We are writing regarding a discrepancy in the price of a German Bund trade executed yesterday afternoon.
+
+Our records show the following:
+- ISIN: DE0001102580
+- Instrument: German Federal Bond 2.5% 2036
+- Trade Date: 2026-03-25
+- Notional: EUR 5,000,000
+- Our Booked Price: 98.750 (clean price)
+- Your Confirmation Price: 98.500
+
+The difference of 0.25 points on EUR 5,000,000 notional represents EUR 12,500 which is material.
+
+We need to identify the correct trade reference number on your system to resolve this. Our internal reference is JPM-2026-BND-4521. We believe the counterparty may have been booked under our London entity (J.P. Morgan Securities plc) rather than the New York entity (JPMorgan Chase Bank N.A.) which was the actual trading entity.
+
+Could you please look into this urgently?
+
+Kind regards,
+Sarah Jones
+Fixed Income Operations
+J.P. Morgan
+Tel: +1 212 555 0198

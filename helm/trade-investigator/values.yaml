@@ -1,0 +1,61 @@
+# Default values for trade-investigator Helm chart
+
+namespace: trade-investigator
+
+# ── Backend (FastAPI) ──────────────────────────────────────────────────────
+backend:
+  image:
+    repository: gcr.io/YOUR_PROJECT_ID/trade-backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 8000
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+  env:
+    GOOGLE_CLOUD_PROJECT: "YOUR_PROJECT_ID"
+    VERTEX_LOCATION: "us-central1"
+    VERTEX_MODEL: "gemini-1.5-pro"
+  serviceAccount:
+    name: trade-investigator-sa
+    # Workload Identity annotation — bind to GCP service account
+    gcpServiceAccount: "trade-investigator@YOUR_PROJECT_ID.iam.gserviceaccount.com"
+
+# ── Frontend (Streamlit) ───────────────────────────────────────────────────
+frontend:
+  image:
+    repository: gcr.io/YOUR_PROJECT_ID/trade-frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 8501
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  env:
+    BACKEND_URL: "http://backend:8000"
+
+# ── Ingress ────────────────────────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: "gce"   # GKE managed Ingress
+  host: "trade-investigator.example.com"
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.allow-http: "false"
+
+# ── Service types ──────────────────────────────────────────────────────────
+service:
+  backend:
+    type: ClusterIP
+  frontend:
+    type: ClusterIP

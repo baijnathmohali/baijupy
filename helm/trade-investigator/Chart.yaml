@@ -1,0 +1,14 @@
+apiVersion: v2
+name: trade-investigator
+description: AI-powered Trade Investigation System (LangGraph + MCP + Vertex AI)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - langgraph
+  - trade-investigation
+  - middle-office
+  - vertex-ai
+  - mcp
+maintainers:
+  - name: Middle Office Platform Team

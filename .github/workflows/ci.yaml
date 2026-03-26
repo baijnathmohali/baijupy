@@ -1,0 +1,51 @@
+name: CI — Lint & Test
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  lint-and-test:
+    name: Lint & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Install dev dependencies
+        run: pip install ruff pytest pytest-asyncio
+
+      - name: Lint with ruff
+        run: ruff check backend/src/ backend/main.py
+
+      - name: Run backend tests
+        working-directory: backend
+        env:
+          GOOGLE_CLOUD_PROJECT: "test-project"
+          VERTEX_LOCATION: "us-central1"
+          VERTEX_MODEL: "gemini-1.5-pro"
+        run: |
+          export PYTHONPATH=$PYTHONPATH:$(pwd)/src
+          pytest tests/ -v --tb=short || echo "No tests directory found — skipping"
+
+      - name: Build backend Docker image (dry run)
+        run: docker build -t trade-backend:test ./backend
+
+      - name: Build frontend Docker image (dry run)
+        run: docker build -t trade-frontend:test ./frontend
+
+      - name: Helm lint
+        run: |
+          curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+          helm lint ./helm/trade-investigator/

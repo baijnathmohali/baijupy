@@ -1,0 +1,109 @@
+name: CD — Build, Push & Deploy to GKE
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deployment environment"
+        required: true
+        default: "prod"
+        type: choice
+        options: [prod, staging]
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  GKE_CLUSTER: ${{ secrets.GKE_CLUSTER_NAME }}
+  GKE_ZONE: ${{ secrets.GKE_CLUSTER_ZONE }}
+  REGISTRY: gcr.io
+  BACKEND_IMAGE: trade-backend
+  FRONTEND_IMAGE: trade-frontend
+
+jobs:
+  build-and-deploy:
+    name: Build, Push & Deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # Required for Workload Identity Federation
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker for Artifact Registry / GCR
+        run: gcloud auth configure-docker gcr.io --quiet
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-8)
+          echo "short_sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "backend_image=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.BACKEND_IMAGE }}:${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "frontend_image=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.FRONTEND_IMAGE }}:${SHORT_SHA}" >> $GITHUB_OUTPUT
+
+      - name: Build & Push backend image
+        run: |
+          docker build -t ${{ steps.tags.outputs.backend_image }} ./backend
+          docker push ${{ steps.tags.outputs.backend_image }}
+          # Also tag as latest
+          docker tag ${{ steps.tags.outputs.backend_image }} \
+            ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.BACKEND_IMAGE }}:latest
+          docker push ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.BACKEND_IMAGE }}:latest
+
+      - name: Build & Push frontend image
+        run: |
+          docker build -t ${{ steps.tags.outputs.frontend_image }} ./frontend
+          docker push ${{ steps.tags.outputs.frontend_image }}
+          docker tag ${{ steps.tags.outputs.frontend_image }} \
+            ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.FRONTEND_IMAGE }}:latest
+          docker push ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.FRONTEND_IMAGE }}:latest
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          location: ${{ env.GKE_ZONE }}
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "3.14.0"
+
+      - name: Deploy with Helm
+        run: |
+          helm upgrade --install trade-investigator ./helm/trade-investigator \
+            --namespace trade-investigator \
+            --create-namespace \
+            --values helm/trade-investigator/values.yaml \
+            --values helm/trade-investigator/values-prod.yaml \
+            --set backend.image.repository=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.BACKEND_IMAGE }} \
+            --set backend.image.tag=${{ steps.tags.outputs.short_sha }} \
+            --set frontend.image.repository=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.FRONTEND_IMAGE }} \
+            --set frontend.image.tag=${{ steps.tags.outputs.short_sha }} \
+            --set backend.env.GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }} \
+            --wait \
+            --timeout 5m
+
+      - name: Verify rollout
+        run: |
+          kubectl rollout status deployment/backend -n trade-investigator --timeout=3m
+          kubectl rollout status deployment/frontend -n trade-investigator --timeout=3m
+          kubectl get pods -n trade-investigator
+          kubectl get ingress -n trade-investigator
+
+      - name: Post deployment summary
+        if: always()
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Backend image:** \`${{ steps.tags.outputs.backend_image }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Frontend image:** \`${{ steps.tags.outputs.frontend_image }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cluster:** \`${{ env.GKE_CLUSTER }}\` / \`${{ env.GKE_ZONE }}\`" >> $GITHUB_STEP_SUMMARY

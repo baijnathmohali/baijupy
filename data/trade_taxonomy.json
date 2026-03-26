@@ -1,0 +1,156 @@
+{
+  "trade_lifecycle": {
+    "description": "Standard lifecycle stages for financial trade processing",
+    "stages": [
+      {
+        "id": "booked",
+        "name": "Trade Booked",
+        "description": "Trade has been entered into the trading system",
+        "expected_sla_hours": 1,
+        "next_stages": ["confirmed", "cancelled"]
+      },
+      {
+        "id": "confirmed",
+        "name": "Trade Confirmed",
+        "description": "Both counterparties have confirmed trade terms",
+        "expected_sla_hours": 4,
+        "next_stages": ["allocated", "amended", "cancelled"]
+      },
+      {
+        "id": "allocated",
+        "name": "Trade Allocated",
+        "description": "Trade has been allocated to specific accounts/funds",
+        "expected_sla_hours": 8,
+        "next_stages": ["settlement_instructed", "cancelled"]
+      },
+      {
+        "id": "settlement_instructed",
+        "name": "Settlement Instructed",
+        "description": "Settlement instructions sent to custodian/SWIFT",
+        "expected_sla_hours": 2,
+        "next_stages": ["settled", "settlement_failed", "partial_settled"]
+      },
+      {
+        "id": "settled",
+        "name": "Settled",
+        "description": "Trade has successfully settled — cash and securities exchanged",
+        "expected_sla_hours": null,
+        "next_stages": []
+      },
+      {
+        "id": "settlement_failed",
+        "name": "Settlement Failed",
+        "description": "Settlement failed — typically SSI mismatch, insufficient securities, or cash shortfall",
+        "expected_sla_hours": null,
+        "next_stages": ["settlement_instructed", "cancelled"],
+        "common_reasons": [
+          "SSI mismatch — wrong account details",
+          "Insufficient securities in custodian account",
+          "Cash shortfall in counterparty account",
+          "SWIFT message rejected",
+          "Settlement date discrepancy"
+        ]
+      },
+      {
+        "id": "partial_settled",
+        "name": "Partial Settlement",
+        "description": "Only part of the trade has settled",
+        "expected_sla_hours": null,
+        "next_stages": ["settled", "settlement_failed"]
+      },
+      {
+        "id": "cancelled",
+        "name": "Cancelled",
+        "description": "Trade has been cancelled by mutual agreement or regulatory action",
+        "expected_sla_hours": null,
+        "next_stages": []
+      },
+      {
+        "id": "amended",
+        "name": "Amended",
+        "description": "Trade terms have been amended post-booking",
+        "expected_sla_hours": null,
+        "next_stages": ["confirmed", "cancelled"]
+      }
+    ]
+  },
+  "dispute_types": {
+    "price_mismatch": {
+      "description": "Counterparty disputes the agreed trade price",
+      "resolution_steps": [
+        "Retrieve original term sheet and confirmation",
+        "Compare booked price vs counterparty claimed price",
+        "Check Bloomberg/Reuters reference rates at trade time",
+        "Escalate to trading desk if mismatch > tolerance"
+      ],
+      "typical_sla_days": 2
+    },
+    "quantity_dispute": {
+      "description": "Dispute over the notional amount or number of securities",
+      "resolution_steps": [
+        "Pull original trade ticket",
+        "Verify allocation breakdown",
+        "Cross-check with counterparty confirmation",
+        "Amend trade if clerical error confirmed"
+      ],
+      "typical_sla_days": 1
+    },
+    "settlement_failure": {
+      "description": "Trade failed to settle on expected settlement date",
+      "resolution_steps": [
+        "Identify fail reason from custodian/SWIFT messages",
+        "Check SSI (Standing Settlement Instructions) accuracy",
+        "Verify securities availability in account",
+        "Re-instruct settlement with corrected details",
+        "Apply buy-in procedures if fail > 4 days (CSDR)"
+      ],
+      "typical_sla_days": 1
+    },
+    "counterparty_mismatch": {
+      "description": "Dispute about which entity is the correct counterparty",
+      "resolution_steps": [
+        "Verify LEI (Legal Entity Identifier) of both parties",
+        "Cross-check ISDA master agreement",
+        "Contact relationship manager",
+        "Confirm correct entity with compliance"
+      ],
+      "typical_sla_days": 3
+    },
+    "settlement_date_dispute": {
+      "description": "Counterparty claims different settlement date than booked",
+      "resolution_steps": [
+        "Verify market convention for the instrument",
+        "Check holiday calendar for relevant market",
+        "Compare T+N convention applied",
+        "Amend if calculation error found"
+      ],
+      "typical_sla_days": 1
+    }
+  },
+  "asset_classes": {
+    "FX_SPOT": {
+      "settlement_convention": "T+2",
+      "description": "Foreign Exchange Spot transaction"
+    },
+    "FX_FORWARD": {
+      "settlement_convention": "Agreed date",
+      "description": "Foreign Exchange Forward transaction"
+    },
+    "EQUITY": {
+      "settlement_convention": "T+2",
+      "description": "Equity securities"
+    },
+    "BOND": {
+      "settlement_convention": "T+2",
+      "description": "Fixed income securities"
+    },
+    "IRS": {
+      "settlement_convention": "T+2",
+      "description": "Interest Rate Swap"
+    },
+    "CDS": {
+      "settlement_convention": "T+3",
+      "description": "Credit Default Swap"
+    }
+  }
+}

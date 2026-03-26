@@ -1,0 +1,28 @@
+From: john.smith@barclays.com
+To: middle-office@deutschebank.com
+Subject: Settlement Failure - Trade TRD-2026-00142 - EUR/USD FX Spot
+Date: 2026-03-26 09:15:00
+
+Dear Middle Office Team,
+
+I am writing to bring to your attention a settlement failure on the following trade:
+
+Trade Reference: TRD-2026-00142
+Instrument: EUR/USD FX Spot
+Trade Date: 2026-03-24
+Settlement Date: 2026-03-26 (Today)
+Notional Amount: EUR 10,000,000
+Rate: 1.0850
+Counterparty: Barclays Bank PLC
+
+We have not received the USD 10,850,000 payment as expected today. Our operations team has confirmed that the SWIFT payment was not received by our nostro account at JP Morgan (Account: 1234567890, BIC: CHASUS33).
+
+We urgently request that you investigate the reason for the settlement failure and re-instruct the payment as soon as possible.
+
+Please confirm receipt of this email and provide an estimated resolution time.
+
+Best regards,
+John Smith
+Settlements Desk
+Barclays Bank PLC
+Tel: +44 20 7123 4567
